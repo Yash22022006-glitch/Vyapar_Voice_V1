@@ -1,0 +1,672 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (default deny all)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isReqStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isLang(val) {
+      return val is string && val.size() == 2 && val in ['en', 'ta', 'hi'];
+    }
+
+    function isRole(val) {
+      return val is string && val.size() >= 5 && val.size() <= 8 && val in ['Owner', 'Manager', 'Operator', 'Viewer'];
+    }
+
+    function workspaceOwnedByCaller(wsId) {
+      return isValidId(wsId)
+        && exists(/databases/$(database)/documents/workspaces/$(wsId))
+        && get(/databases/$(database)/documents/workspaces/$(wsId)).data.ownerUid == request.auth.uid;
+    }
+
+    function callOwnedByCaller(callId) {
+      return isValidId(callId)
+        && exists(/databases/$(database)/documents/calls/$(callId))
+        && get(/databases/$(database)/documents/calls/$(callId)).data.ownerUid == request.auth.uid;
+    }
+
+    function callAccessibleByCaller(callId) {
+      return isValidId(callId)
+        && exists(/databases/$(database)/documents/calls/$(callId))
+        && (
+          get(/databases/$(database)/documents/calls/$(callId)).data.ownerUid == request.auth.uid
+          || get(/databases/$(database)/documents/calls/$(callId)).data.participantUid == request.auth.uid
+        );
+    }
+
+    // --- Validation Blueprints (Pure static checks, no existing()/diff()) ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'phone', 'businessName', 'preferredLanguage', 'avatarUrl', 'activeWorkspaceId', 'preferences', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'businessName', 'preferredLanguage', 'avatarUrl', 'activeWorkspaceId', 'preferences', 'seeded', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqStr(data.name, 1, 120)
+        && isOptStr(data.email, 200)
+        && isOptStr(data.phone, 40)
+        && isOptStr(data.businessName, 160)
+        && isLang(data.preferredLanguage)
+        && isOptStr(data.avatarUrl, 500)
+        && isOptStr(data.activeWorkspaceId, 128)
+        && data.preferences is map
+        && data.preferences.keys().hasOnly(['preserve_numbers', 'auto_speak', 'default_consent', 'approval_reminders', 'theme', 'push_notifications'])
+        && data.seeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'name', 'businessType', 'gstNumber', 'address', 'currency', 'personaId', 'personaName', 'personaEmail', 'personaPhone', 'personaLanguage', 'personaAvatar', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'name', 'businessType', 'gstNumber', 'address', 'currency', 'personaId', 'personaName', 'personaEmail', 'personaPhone', 'personaLanguage', 'personaAvatar', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isReqStr(data.name, 1, 160)
+        && isOptStr(data.businessType, 120)
+        && isOptStr(data.gstNumber, 40)
+        && isOptStr(data.address, 300)
+        && isReqStr(data.currency, 1, 10)
+        && isOptStr(data.personaId, 128)
+        && isOptStr(data.personaName, 120)
+        && isOptStr(data.personaEmail, 200)
+        && isOptStr(data.personaPhone, 40)
+        && isLang(data.personaLanguage)
+        && isOptStr(data.personaAvatar, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'name', 'email', 'phone', 'role', 'preferredLanguage', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'name', 'email', 'phone', 'role', 'preferredLanguage', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isReqStr(data.name, 1, 120)
+        && isReqStr(data.email, 1, 200)
+        && isOptStr(data.phone, 40)
+        && isRole(data.role)
+        && isLang(data.preferredLanguage)
+        && data.status is string && data.status.size() <= 20 && data.status in ['Active', 'Invited']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'userId', 'linkedUserId', 'name', 'phoneNumber', 'businessName', 'preferredLanguage', 'notes', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'userId', 'linkedUserId', 'name', 'phoneNumber', 'businessName', 'preferredLanguage', 'notes', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isOptStr(data.userId, 128)
+        && isOptStr(data.linkedUserId, 128)
+        && isReqStr(data.name, 1, 120)
+        && isReqStr(data.phoneNumber, 1, 40)
+        && isOptStr(data.businessName, 160)
+        && isLang(data.preferredLanguage)
+        && isOptStr(data.notes, 1000)
+        && isOptStr(data.avatarUrl, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'userId', 'name', 'description', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'userId', 'name', 'description', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isOptStr(data.userId, 128)
+        && isReqStr(data.name, 1, 160)
+        && isOptStr(data.description, 1000)
+        && data.status is string && data.status.size() <= 20 && data.status in ['Active', 'On Hold', 'Completed']
+        && isOptStr(data.notes, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallSession(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'participantUid', 'workspaceId', 'participantWorkspaceId', 'callerId', 'callerName', 'participantUserId', 'contactId', 'contactName', 'contactPhone', 'contactBusiness', 'roomCode', 'startedAt', 'endedAt', 'scheduledAt', 'reminderMinutes', 'durationSeconds', 'callStatus', 'sourceLanguage', 'targetLanguage', 'autoDetectLanguage', 'consentTranscription', 'projectId', 'topic', 'recordingUrl', 'recordingDurationSeconds', 'participantRecordingUrl', 'participantRecordingDurationSeconds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'participantUid', 'workspaceId', 'participantWorkspaceId', 'callerId', 'callerName', 'participantUserId', 'contactId', 'contactName', 'contactPhone', 'contactBusiness', 'roomCode', 'startedAt', 'endedAt', 'scheduledAt', 'reminderMinutes', 'durationSeconds', 'callStatus', 'sourceLanguage', 'targetLanguage', 'autoDetectLanguage', 'consentTranscription', 'projectId', 'topic', 'recordingUrl', 'recordingDurationSeconds', 'participantRecordingUrl', 'participantRecordingDurationSeconds', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isOptStr(data.participantUid, 128)
+        && isValidId(data.workspaceId)
+        && isOptStr(data.participantWorkspaceId, 128)
+        && isOptStr(data.callerId, 128)
+        && isOptStr(data.callerName, 120)
+        && isOptStr(data.participantUserId, 128)
+        && isOptStr(data.contactId, 128)
+        && isReqStr(data.contactName, 1, 120)
+        && isOptStr(data.contactPhone, 40)
+        && isOptStr(data.contactBusiness, 160)
+        && isValidId(data.roomCode) && data.roomCode.size() <= 32
+        && isReqStr(data.startedAt, 1, 64)
+        && isOptStr(data.endedAt, 64)
+        && isOptStr(data.scheduledAt, 64)
+        && data.reminderMinutes is number && data.reminderMinutes >= 0 && data.reminderMinutes <= 10080
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.callStatus is string && data.callStatus.size() <= 20 && data.callStatus in ['scheduled', 'active', 'completed', 'cancelled']
+        && isLang(data.sourceLanguage)
+        && isLang(data.targetLanguage)
+        && data.autoDetectLanguage is bool
+        && data.consentTranscription is bool
+        && isOptStr(data.projectId, 128)
+        && isOptStr(data.topic, 300)
+        && isOptStr(data.recordingUrl, 300)
+        && data.recordingDurationSeconds is number && data.recordingDurationSeconds >= 0 && data.recordingDurationSeconds <= 86400
+        && isOptStr(data.participantRecordingUrl, 300)
+        && data.participantRecordingDurationSeconds is number && data.participantRecordingDurationSeconds >= 0 && data.participantRecordingDurationSeconds <= 86400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallTranscript(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'participantUid', 'callId', 'speakerRole', 'speakerName', 'sourceLanguage', 'targetLanguage', 'detectedLanguage', 'transcriptText', 'translatedText', 'timestampSeconds', 'latencyMs', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'participantUid', 'callId', 'speakerRole', 'speakerName', 'sourceLanguage', 'targetLanguage', 'detectedLanguage', 'transcriptText', 'translatedText', 'timestampSeconds', 'latencyMs', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isOptStr(data.participantUid, 128)
+        && isValidId(data.callId)
+        && data.speakerRole is string && data.speakerRole.size() <= 20 && data.speakerRole in ['caller', 'participant']
+        && isReqStr(data.speakerName, 1, 120)
+        && isLang(data.sourceLanguage)
+        && isLang(data.targetLanguage)
+        && isOptStr(data.detectedLanguage, 8)
+        && isOptStr(data.transcriptText, 5000)
+        && isOptStr(data.translatedText, 5000)
+        && data.timestampSeconds is number && data.timestampSeconds >= 0 && data.timestampSeconds <= 86400
+        && data.latencyMs is number && data.latencyMs >= 0 && data.latencyMs <= 120000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuredSummary(ss) {
+      return ss is map
+        && ss.keys().hasAll(['main_purpose', 'discussion_points', 'agreements', 'pending_questions', 'conflicts_or_uncertainties'])
+        && ss.keys().hasOnly(['main_purpose', 'discussion_points', 'agreements', 'pending_questions', 'conflicts_or_uncertainties'])
+        && isOptStr(ss.main_purpose, 1000)
+        && ss.discussion_points is list && ss.discussion_points.size() <= 30 && (ss.discussion_points.size() == 0 || (ss.discussion_points[0] is string && ss.discussion_points[0].size() <= 500))
+        && ss.agreements is list && ss.agreements.size() <= 30 && (ss.agreements.size() == 0 || (ss.agreements[0] is string && ss.agreements[0].size() <= 500))
+        && ss.pending_questions is list && ss.pending_questions.size() <= 30 && (ss.pending_questions.size() == 0 || (ss.pending_questions[0] is string && ss.pending_questions[0].size() <= 500))
+        && ss.conflicts_or_uncertainties is list && ss.conflicts_or_uncertainties.size() <= 30 && (ss.conflicts_or_uncertainties.size() == 0 || (ss.conflicts_or_uncertainties[0] is string && ss.conflicts_or_uncertainties[0].size() <= 500));
+    }
+
+    function isValidCallSummary(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'participantUid', 'callId', 'summaryText', 'structuredSummary', 'approvalStatus', 'approvedBy', 'approvedAt', 'revisionHistory', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'participantUid', 'callId', 'summaryText', 'structuredSummary', 'approvalStatus', 'approvedBy', 'approvedAt', 'revisionHistory', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isOptStr(data.participantUid, 128)
+        && isValidId(data.callId)
+        && isOptStr(data.summaryText, 6000)
+        && isValidStructuredSummary(data.structuredSummary)
+        && data.approvalStatus is string && data.approvalStatus.size() <= 30 && data.approvalStatus in ['AI Draft', 'Under Review', 'Approved', 'Edited After Approval']
+        && isOptStr(data.approvedBy, 120)
+        && isOptStr(data.approvedAt, 64)
+        && data.revisionHistory is list && data.revisionHistory.size() <= 50 && (data.revisionHistory.size() == 0 || data.revisionHistory[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTradeOrder(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'participantUid', 'workspaceId', 'userId', 'callId', 'projectId', 'recordType', 'title', 'productName', 'productSpecifications', 'quantity', 'unit', 'unitPrice', 'currency', 'totalAmount', 'deliveryDate', 'paymentTerms', 'businessStatus', 'approvalStatus', 'uncertaintyNotes', 'fulfillmentGroupId', 'fulfillmentStatus', 'buyerUserId', 'buyerName', 'sellerUserId', 'sellerName', 'sellerDeliveredAt', 'buyerConfirmedAt', 'referenceNumber', 'billGeneratedAt', 'sellerPricedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'participantUid', 'workspaceId', 'userId', 'callId', 'projectId', 'recordType', 'title', 'productName', 'productSpecifications', 'quantity', 'unit', 'unitPrice', 'currency', 'totalAmount', 'deliveryDate', 'paymentTerms', 'businessStatus', 'approvalStatus', 'uncertaintyNotes', 'fulfillmentGroupId', 'fulfillmentStatus', 'buyerUserId', 'buyerName', 'sellerUserId', 'sellerName', 'sellerDeliveredAt', 'buyerConfirmedAt', 'referenceNumber', 'billGeneratedAt', 'sellerPricedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isOptStr(data.participantUid, 128)
+        && isValidId(data.workspaceId)
+        && isOptStr(data.userId, 128)
+        && isValidId(data.callId)
+        && isOptStr(data.projectId, 128)
+        && data.recordType is string && data.recordType.size() <= 20 && data.recordType in ['Order', 'Quote', 'Agreement', 'Inquiry']
+        && isReqStr(data.title, 1, 200)
+        && isOptStr(data.productName, 200)
+        && isOptStr(data.productSpecifications, 500)
+        && (data.quantity == null || (data.quantity is number && data.quantity >= 0))
+        && isOptStr(data.unit, 40)
+        && (data.unitPrice == null || (data.unitPrice is number && data.unitPrice >= 0))
+        && isReqStr(data.currency, 1, 10)
+        && (data.totalAmount == null || (data.totalAmount is number && data.totalAmount >= 0))
+        && isOptStr(data.deliveryDate, 80)
+        && isOptStr(data.paymentTerms, 200)
+        && data.businessStatus is string && data.businessStatus.size() <= 20 && data.businessStatus in ['Discussed', 'Proposed', 'Negotiating', 'Agreed', 'Ordered', 'Delivered', 'Cancelled']
+        && data.approvalStatus is string && data.approvalStatus.size() <= 30 && data.approvalStatus in ['AI Draft', 'Under Review', 'Approved', 'Edited After Approval']
+        && isOptStr(data.uncertaintyNotes, 1000)
+        && isOptStr(data.fulfillmentGroupId, 128)
+        && isOptStr(data.fulfillmentStatus, 40)
+        && isOptStr(data.buyerUserId, 128)
+        && isOptStr(data.buyerName, 120)
+        && isOptStr(data.sellerUserId, 128)
+        && isOptStr(data.sellerName, 120)
+        && isOptStr(data.sellerDeliveredAt, 64)
+        && isOptStr(data.buyerConfirmedAt, 64)
+        && isOptStr(data.referenceNumber, 120)
+        && isOptStr(data.billGeneratedAt, 64)
+        && isOptStr(data.sellerPricedAt, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectCallLink(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'projectId', 'callId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'projectId', 'callId', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isValidId(data.projectId)
+        && isValidId(data.callId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActionItem(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'callId', 'projectId', 'title', 'description', 'assignedTo', 'dueDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'callId', 'projectId', 'title', 'description', 'assignedTo', 'dueDate', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isValidId(data.callId)
+        && isOptStr(data.projectId, 128)
+        && isReqStr(data.title, 1, 240)
+        && isOptStr(data.description, 1000)
+        && isOptStr(data.assignedTo, 120)
+        && isOptStr(data.dueDate, 80)
+        && data.status is string && data.status.size() <= 10 && data.status in ['Open', 'Done']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTradeNotification(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'userId', 'type', 'title', 'message', 'fulfillmentGroupId', 'projectId', 'callId', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'userId', 'type', 'title', 'message', 'fulfillmentGroupId', 'projectId', 'callId', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isOptStr(data.userId, 128)
+        && data.type is string && data.type.size() <= 40 && data.type in ['order_to_deliver', 'order_awaiting_receipt', 'order_delivered', 'order_completed']
+        && isReqStr(data.title, 1, 200)
+        && isOptStr(data.message, 1000)
+        && isOptStr(data.fulfillmentGroupId, 128)
+        && isOptStr(data.projectId, 128)
+        && isOptStr(data.callId, 128)
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentTemplate(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'name', 'docType', 'companyHeader', 'taxIdGst', 'billingAddress', 'footerNotes', 'termsAndConditions', 'accentColor', 'showTaxColumn', 'taxRatePercent', 'isDefault', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'name', 'docType', 'companyHeader', 'taxIdGst', 'billingAddress', 'footerNotes', 'termsAndConditions', 'accentColor', 'showTaxColumn', 'taxRatePercent', 'isDefault', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isReqStr(data.name, 1, 160)
+        && data.docType is string && data.docType.size() <= 30 && data.docType in ['Invoice', 'Purchase Order', 'Quotation']
+        && isOptStr(data.companyHeader, 160)
+        && isOptStr(data.taxIdGst, 40)
+        && isOptStr(data.billingAddress, 300)
+        && isOptStr(data.footerNotes, 500)
+        && isOptStr(data.termsAndConditions, 500)
+        && isOptStr(data.accentColor, 24)
+        && data.showTaxColumn is bool
+        && data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 40
+        && data.isDefault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'workspaceId', 'timestamp', 'actorName', 'actorRole', 'action', 'resourceType', 'resourceId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'workspaceId', 'timestamp', 'actorName', 'actorRole', 'action', 'resourceType', 'resourceId', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.workspaceId)
+        && isReqStr(data.timestamp, 1, 64)
+        && isReqStr(data.actorName, 1, 120)
+        && isRole(data.actorRole)
+        && isReqStr(data.action, 1, 100)
+        && isReqStr(data.resourceType, 1, 80)
+        && isReqStr(data.resourceId, 1, 128)
+        && isOptStr(data.details, 600)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoomInvite(data) {
+      return data.keys().hasAll(['roomCode', 'callId', 'ownerUid', 'callerName', 'sourceLanguage', 'targetLanguage', 'createdAt'])
+        && data.keys().hasOnly(['roomCode', 'callId', 'ownerUid', 'callerName', 'sourceLanguage', 'targetLanguage', 'createdAt'])
+        && isValidId(data.roomCode) && data.roomCode.size() <= 32
+        && isValidId(data.callId)
+        && isValidId(data.ownerUid)
+        && isReqStr(data.callerName, 1, 120)
+        && isLang(data.sourceLanguage)
+        && isLang(data.targetLanguage)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles (PII Strictly Isolated to Self)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'businessName', 'preferredLanguage', 'avatarUrl', 'activeWorkspaceId', 'preferences', 'seeded', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Workspaces
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(workspaceId) && isValidWorkspace(incoming())
+        && incoming().id == workspaceId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(workspaceId) && isValidWorkspace(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'businessType', 'gstNumber', 'address', 'personaName', 'personaEmail', 'personaPhone', 'personaLanguage', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Team Members (Workspace-bound)
+    match /teamMembers/{memberId} {
+      allow get: if isValidId(memberId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(memberId) && isValidTeamMember(incoming())
+        && incoming().id == memberId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(memberId) && isValidTeamMember(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'name', 'phone', 'preferredLanguage', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(memberId) && isOwner(existing().ownerUid);
+    }
+
+    // 4. Contacts (Workspace-bound)
+    match /contacts/{contactId} {
+      allow get: if isValidId(contactId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(contactId) && isValidContact(incoming())
+        && incoming().id == contactId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(contactId) && isValidContact(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phoneNumber', 'businessName', 'preferredLanguage', 'notes', 'linkedUserId', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(contactId) && isOwner(existing().ownerUid);
+    }
+
+    // 5. Projects (Workspace-bound)
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(projectId) && isValidProject(incoming())
+        && incoming().id == projectId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(projectId) && isValidProject(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'status', 'notes', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 6. Call Sessions (Owner + Two-Party Participant Access)
+    match /calls/{callId} {
+      allow get: if isValidId(callId) && isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(callId) && isValidCallSession(incoming())
+        && incoming().id == callId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(callId) && isValidCallSession(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Owner updates lifecycle, recording, or project link
+          (isOwner(existing().ownerUid) && incoming().diff(existing()).affectedKeys().hasOnly(['callStatus', 'startedAt', 'endedAt', 'scheduledAt', 'reminderMinutes', 'durationSeconds', 'projectId', 'participantUid', 'participantWorkspaceId', 'participantUserId', 'recordingUrl', 'recordingDurationSeconds', 'participantRecordingUrl', 'participantRecordingDurationSeconds', 'updatedAt']))
+          ||
+          // Action: Second-party participant claims room invite, attaches participant proof recording, or ends live call
+          (isSignedIn() && (existing().participantUid == '' || existing().participantUid == request.auth.uid) && incoming().participantUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['participantUid', 'participantUserId', 'participantWorkspaceId', 'participantRecordingUrl', 'participantRecordingDurationSeconds', 'callStatus', 'endedAt', 'durationSeconds', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(callId) && isOwner(existing().ownerUid);
+    }
+
+    // 7. Call Transcripts
+    match /callTranscripts/{segmentId} {
+      allow get: if isValidId(segmentId) && isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(segmentId) && isValidCallTranscript(incoming())
+        && incoming().id == segmentId
+        && incoming().createdAt == request.time
+        && callAccessibleByCaller(incoming().callId)
+        && (incoming().ownerUid == request.auth.uid || incoming().participantUid == request.auth.uid);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(segmentId) && isOwner(existing().ownerUid);
+    }
+
+    // 8. Call Summaries (Terminal Lock once Approved)
+    match /callSummaries/{summaryId} {
+      allow get: if isValidId(summaryId) && isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(summaryId) && isValidCallSummary(incoming())
+        && incoming().id == summaryId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && callOwnedByCaller(incoming().callId);
+      allow update: if isVerified() && isValidId(summaryId) && isValidCallSummary(incoming())
+        && isOwner(existing().ownerUid)
+        && existing().approvalStatus != 'Approved'
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().callId == existing().callId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['summaryText', 'structuredSummary', 'approvalStatus', 'approvedBy', 'approvedAt', 'revisionHistory', 'participantUid', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(summaryId) && isOwner(existing().ownerUid);
+    }
+
+    // 9. Trade Orders / Business Records (Terminal lock on completed delivery)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(orderId) && isValidTradeOrder(incoming())
+        && incoming().id == orderId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(orderId) && isValidTradeOrder(incoming())
+        && existing().fulfillmentStatus != 'completed'
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().callId == existing().callId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit unapproved draft record
+          (isOwner(existing().ownerUid) && existing().approvalStatus != 'Approved' && incoming().diff(existing()).affectedKeys().hasOnly(['recordType', 'title', 'productName', 'productSpecifications', 'quantity', 'unit', 'unitPrice', 'currency', 'totalAmount', 'deliveryDate', 'paymentTerms', 'businessStatus', 'approvalStatus', 'uncertaintyNotes', 'projectId', 'fulfillmentGroupId', 'fulfillmentStatus', 'buyerUserId', 'buyerName', 'sellerUserId', 'sellerName', 'participantUid', 'updatedAt']))
+          ||
+          // Action: Approve & lock item details or update fulfillment / seller pricing / PNR / Finish
+          ((isOwner(existing().ownerUid) || (isSignedIn() && existing().participantUid == request.auth.uid)) && incoming().diff(existing()).affectedKeys().hasOnly(['unitPrice', 'totalAmount', 'sellerPricedAt', 'billGeneratedAt', 'referenceNumber', 'fulfillmentGroupId', 'fulfillmentStatus', 'businessStatus', 'sellerDeliveredAt', 'buyerConfirmedAt', 'projectId', 'approvalStatus', 'buyerUserId', 'buyerName', 'sellerUserId', 'sellerName', 'participantUid', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(orderId) && isOwner(existing().ownerUid);
+    }
+
+    // 10. Project Call Links
+    match /projectCallLinks/{linkId} {
+      allow get: if isValidId(linkId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(linkId) && isValidProjectCallLink(incoming())
+        && incoming().id == linkId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(linkId) && isOwner(existing().ownerUid);
+    }
+
+    // 11. Action Items
+    match /actionItems/{itemId} {
+      allow get: if isValidId(itemId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(itemId) && isValidActionItem(incoming())
+        && incoming().id == itemId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(itemId) && isValidActionItem(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().callId == existing().callId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectId', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(itemId) && isOwner(existing().ownerUid);
+    }
+
+    // 12. Trade Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(notificationId) && isValidTradeNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(notificationId) && isValidTradeNotification(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(notificationId) && isOwner(existing().ownerUid);
+    }
+
+    // 13. Document Templates
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(templateId) && isValidDocumentTemplate(incoming())
+        && incoming().id == templateId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if isVerified() && isValidId(templateId) && isValidDocumentTemplate(incoming())
+        && isOwner(existing().ownerUid)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'docType', 'companyHeader', 'taxIdGst', 'billingAddress', 'footerNotes', 'termsAndConditions', 'accentColor', 'showTaxColumn', 'taxRatePercent', 'isDefault', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(templateId) && isOwner(existing().ownerUid);
+    }
+
+    // 14. Audit Logs (Append-only, immutable after creation)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && workspaceOwnedByCaller(incoming().workspaceId);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 15. Room Invites (Exact get by roomCode only; zero list, zero PII)
+    match /roomInvites/{roomCode} {
+      allow get: if isSignedIn() && isValidId(roomCode);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(roomCode) && isValidRoomInvite(incoming())
+        && incoming().roomCode == roomCode
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && callOwnedByCaller(incoming().callId);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(roomCode) && isOwner(existing().ownerUid);
+    }
+  }
+}

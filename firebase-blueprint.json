@@ -1,0 +1,403 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and active workspace preferences (PII-isolated per UID).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "activeWorkspaceId": { "type": "string", "maxLength": 128 },
+        "preferences": { "type": "object" },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "preferredLanguage", "activeWorkspaceId", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Business workspace organization owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "businessType": { "type": "string", "maxLength": 120 },
+        "gstNumber": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "personaId": { "type": "string", "maxLength": 128 },
+        "personaName": { "type": "string", "maxLength": 120 },
+        "personaEmail": { "type": "string", "maxLength": 200 },
+        "personaPhone": { "type": "string", "maxLength": 40 },
+        "personaLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "personaAvatar": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "currency", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Role-based team member belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["Owner", "Manager", "Operator", "Viewer"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "status": { "type": "string", "enum": ["Active", "Invited"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "name", "email", "role", "preferredLanguage", "status", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Saved trade contact (buyer/supplier) in a workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phoneNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "name", "phoneNumber", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Project folder grouping trade calls, orders, and action items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Active", "On Hold", "Completed"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "name", "status", "createdAt", "updatedAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Multilingual business call session with WebRTC/LiveKit room and two-party recording URLs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantWorkspaceId": { "type": "string", "maxLength": 128 },
+        "callerId": { "type": "string", "maxLength": 128 },
+        "callerName": { "type": "string", "maxLength": 120 },
+        "participantUserId": { "type": "string", "maxLength": 128 },
+        "contactId": { "type": "string", "maxLength": 128 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "contactBusiness": { "type": "string", "maxLength": 160 },
+        "roomCode": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "endedAt": { "type": "string", "maxLength": 64 },
+        "scheduledAt": { "type": "string", "maxLength": 64 },
+        "reminderMinutes": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "callStatus": { "type": "string", "enum": ["scheduled", "active", "completed", "cancelled"] },
+        "sourceLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "targetLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "autoDetectLanguage": { "type": "boolean" },
+        "consentTranscription": { "type": "boolean" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "topic": { "type": "string", "maxLength": 300 },
+        "recordingUrl": { "type": "string", "maxLength": 300 },
+        "recordingDurationSeconds": { "type": "number" },
+        "participantRecordingUrl": { "type": "string", "maxLength": 300 },
+        "participantRecordingDurationSeconds": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "contactName", "roomCode", "startedAt", "callStatus", "sourceLanguage", "targetLanguage", "consentTranscription", "createdAt", "updatedAt"]
+    },
+    "CallTranscript": {
+      "title": "CallTranscript",
+      "description": "Translated multilingual conversation segment belonging to a call.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "speakerRole": { "type": "string", "enum": ["caller", "participant"] },
+        "speakerName": { "type": "string", "maxLength": 120 },
+        "sourceLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "targetLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "detectedLanguage": { "type": "string", "maxLength": 8 },
+        "transcriptText": { "type": "string", "maxLength": 5000 },
+        "translatedText": { "type": "string", "maxLength": 5000 },
+        "timestampSeconds": { "type": "number" },
+        "latencyMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "callId", "speakerRole", "speakerName", "sourceLanguage", "targetLanguage", "transcriptText", "translatedText", "createdAt"]
+    },
+    "CallSummary": {
+      "title": "CallSummary",
+      "description": "AI-extracted call summary and approval state (immutable once Approved).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summaryText": { "type": "string", "maxLength": 6000 },
+        "structuredSummary": { "type": "object" },
+        "approvalStatus": { "type": "string", "enum": ["AI Draft", "Under Review", "Approved", "Edited After Approval"] },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "approvedAt": { "type": "string", "maxLength": 64 },
+        "revisionHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "callId", "summaryText", "structuredSummary", "approvalStatus", "revisionHistory", "createdAt", "updatedAt"]
+    },
+    "TradeOrder": {
+      "title": "TradeOrder",
+      "description": "Structured trade order, quote, agreement, or inquiry item with two-step fulfillment and PNR tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "recordType": { "type": "string", "enum": ["Order", "Quote", "Agreement", "Inquiry"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "productSpecifications": { "type": "string", "maxLength": 500 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "unitPrice": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "totalAmount": { "type": "number" },
+        "deliveryDate": { "type": "string", "maxLength": 80 },
+        "paymentTerms": { "type": "string", "maxLength": 200 },
+        "businessStatus": { "type": "string", "enum": ["Discussed", "Proposed", "Negotiating", "Agreed", "Ordered", "Delivered", "Cancelled"] },
+        "approvalStatus": { "type": "string", "enum": ["AI Draft", "Under Review", "Approved", "Edited After Approval"] },
+        "uncertaintyNotes": { "type": "string", "maxLength": 1000 },
+        "fulfillmentGroupId": { "type": "string", "maxLength": 128 },
+        "fulfillmentStatus": { "type": "string", "maxLength": 40 },
+        "buyerUserId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "sellerUserId": { "type": "string", "maxLength": 128 },
+        "sellerName": { "type": "string", "maxLength": 120 },
+        "sellerDeliveredAt": { "type": "string", "maxLength": 64 },
+        "buyerConfirmedAt": { "type": "string", "maxLength": 64 },
+        "referenceNumber": { "type": "string", "maxLength": 120 },
+        "billGeneratedAt": { "type": "string", "maxLength": 64 },
+        "sellerPricedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "callId", "recordType", "title", "currency", "businessStatus", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "ProjectCallLink": {
+      "title": "ProjectCallLink",
+      "description": "Link connecting a call proof session to a project folder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "projectId", "callId", "createdAt"]
+    },
+    "ActionItem": {
+      "title": "ActionItem",
+      "description": "Follow-up task or delivery action item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Open", "Done"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "callId", "title", "status", "createdAt", "updatedAt"]
+    },
+    "TradeNotification": {
+      "title": "TradeNotification",
+      "description": "Order fulfillment and delivery reminder notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["order_to_deliver", "order_awaiting_receipt", "order_delivered", "order_completed"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "fulfillmentGroupId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "callId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "type", "title", "message", "fulfillmentGroupId", "read", "createdAt", "updatedAt"]
+    },
+    "DocumentTemplate": {
+      "title": "DocumentTemplate",
+      "description": "Customizable invoice, purchase order, or quotation PDF template.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "docType": { "type": "string", "enum": ["Invoice", "Purchase Order", "Quotation"] },
+        "companyHeader": { "type": "string", "maxLength": 160 },
+        "taxIdGst": { "type": "string", "maxLength": 40 },
+        "billingAddress": { "type": "string", "maxLength": 300 },
+        "footerNotes": { "type": "string", "maxLength": 500 },
+        "termsAndConditions": { "type": "string", "maxLength": 500 },
+        "accentColor": { "type": "string", "maxLength": 24 },
+        "showTaxColumn": { "type": "boolean" },
+        "taxRatePercent": { "type": "number" },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "name", "docType", "showTaxColumn", "taxRatePercent", "isDefault", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit log entry for workspace operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["Owner", "Manager", "Operator", "Viewer"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "resourceType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "workspaceId", "timestamp", "actorName", "actorRole", "action", "resourceType", "resourceId", "details", "createdAt"]
+    },
+    "RoomInvite": {
+      "title": "RoomInvite",
+      "description": "Direct room lookup record (get-only by exact roomCode, zero PII).",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerName": { "type": "string", "maxLength": 120 },
+        "sourceLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "targetLanguage": { "type": "string", "enum": ["en", "ta", "hi"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "callId", "ownerUid", "callerName", "sourceLanguage", "targetLanguage", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile isolated to its Firebase Auth UID."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Workspaces owned by the authenticated user."
+    },
+    "/teamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Team members scoped to a workspace."
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Trade contacts scoped to a workspace."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Project folders scoped to a workspace."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "Multilingual call sessions accessible to owner and joined participant."
+    },
+    "/callTranscripts/{segmentId}": {
+      "schema": { "$ref": "#/entities/CallTranscript" },
+      "description": "Transcript and translation segments for calls."
+    },
+    "/callSummaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/CallSummary" },
+      "description": "Call summaries locked permanently after approval."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/TradeOrder" },
+      "description": "Business trade orders, quotes, agreements, and fulfillment records."
+    },
+    "/projectCallLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/ProjectCallLink" },
+      "description": "Links attaching calls to project folders."
+    },
+    "/actionItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ActionItem" },
+      "description": "Follow-up tasks and action items."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/TradeNotification" },
+      "description": "Order fulfillment and delivery alerts."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/DocumentTemplate" },
+      "description": "Invoice, purchase order, and quotation PDF templates."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only workspace audit trail."
+    },
+    "/roomInvites/{roomCode}": {
+      "schema": { "$ref": "#/entities/RoomInvite" },
+      "description": "Non-PII room code lookup for joining live calls."
+    }
+  }
+}

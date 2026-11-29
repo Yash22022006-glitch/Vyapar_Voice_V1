@@ -1,0 +1,101 @@
+/**
+ * Security Rules TDD Test Suite for VyaparVoice (Dirty Dozen Adversarial Payloads)
+ * Verifies identity, integrity, PII isolation, terminal state locks, and query enforcement.
+ */
+
+export const DIRTY_DOZEN_SPECS = [
+  {
+    name: '1. Identity Spoofing on Contact Create',
+    path: 'contacts/c-spoof',
+    operation: 'create',
+    auth: { uid: 'attacker-uid', email_verified: true },
+    payload: { id: 'c-spoof', ownerUid: 'victim-uid', workspaceId: 'ws-1', name: 'Evil' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Shadow Ghost Field Injection on Workspace Create',
+    path: 'workspaces/ws-ghost',
+    operation: 'create',
+    auth: { uid: 'user-1', email_verified: true },
+    payload: { id: 'ws-ghost', ownerUid: 'user-1', name: 'Shop', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Orphaned Contact Without Existing Owner Workspace',
+    path: 'contacts/c-orphan',
+    operation: 'create',
+    auth: { uid: 'user-1', email_verified: true },
+    payload: { id: 'c-orphan', ownerUid: 'user-1', workspaceId: 'ws-nonexistent', name: 'Test' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Unverified Email Write Attempt',
+    path: 'projects/proj-unverified',
+    operation: 'create',
+    auth: { uid: 'user-1', email_verified: false },
+    payload: { id: 'proj-unverified', ownerUid: 'user-1', workspaceId: 'ws-1', name: 'Unverified' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Cross-User PII Read on /users/{otherUid}',
+    path: 'users/victim-uid',
+    operation: 'get',
+    auth: { uid: 'attacker-uid', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Confirmed Call Summary Tampering After Approved Lock',
+    path: 'callSummaries/sum-locked',
+    operation: 'update',
+    auth: { uid: 'user-1', email_verified: true },
+    existingData: { approvalStatus: 'Approved', ownerUid: 'user-1' },
+    payload: { summaryText: 'Altered order', approvalStatus: 'Under Review' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Completed Order Tampering After Buyer Finish',
+    path: 'orders/ord-done',
+    operation: 'update',
+    auth: { uid: 'user-1', email_verified: true },
+    existingData: { fulfillmentStatus: 'completed', businessStatus: 'Delivered', ownerUid: 'user-1' },
+    payload: { totalAmount: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Audit Log Modification or Deletion',
+    path: 'auditLogs/aud-1',
+    operation: 'delete',
+    auth: { uid: 'user-1', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Client Timestamp Forgery on Create',
+    path: 'projects/proj-ts',
+    operation: 'create',
+    auth: { uid: 'user-1', email_verified: true },
+    payload: { id: 'proj-ts', ownerUid: 'user-1', workspaceId: 'ws-1', createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Path Variable Poisoning / Traversal ID',
+    path: 'contacts/..%2Fadmin',
+    operation: 'create',
+    auth: { uid: 'user-1', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Oversized String Exhaustion in Contact Notes',
+    path: 'contacts/c-big',
+    operation: 'create',
+    auth: { uid: 'user-1', email_verified: true },
+    payload: { id: 'c-big', ownerUid: 'user-1', workspaceId: 'ws-1', notes: 'x'.repeat(2500) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Blanket List Enumeration on RoomInvites or Users',
+    path: 'roomInvites',
+    operation: 'list',
+    auth: { uid: 'user-1', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+];
